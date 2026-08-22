@@ -55,6 +55,9 @@ common_options = [
     '--enable-swresample',
     '--enable-swscale',
     '--enable-avfilter',
+    '--disable-avdevice', # 🌟 禁用 libavdevice 硬件麦克风/摄像头采集模块（仅播放不需要）
+    '--disable-indevs',
+    '--disable-outdevs',
 
     # '--enable-gpl', # uncomment it to include GPL code
     # '--enable-nonfree', # uncomment it to include unredistributable code
