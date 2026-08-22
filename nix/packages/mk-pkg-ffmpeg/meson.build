@@ -309,6 +309,12 @@ audio_full_options = [
 
 video_full_options = [
     '--enable-decoder=h264',
+    '--enable-decoder=truehd',
+    '--enable-decoder=mlp',
+    '--enable-parser=truehd',
+    '--enable-parser=mlp',
+    '--enable-demuxer=truehd',
+    '--enable-decoder=pgssub',
 ]
 
 audio_encodersgpl_options = [
