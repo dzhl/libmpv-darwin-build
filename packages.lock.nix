@@ -1,8 +1,8 @@
 {
   dav1d = {
     version = "1.2.1";
-    url = "https://code.videolan.org/videolan/dav1d/-/archive/1.2.1/dav1d-1.2.1.tar.bz2";
-    sha256 = "0rpi446qgwhf05bbajfp7w6rs8jn2qpwzcmdx34sbbcz8xrbb76z";
+    url = "https://downloads.videolan.org/pub/videolan/dav1d/1.2.1/dav1d-1.2.1.tar.xz";
+    sha256 = "4e33eb61ec54c768a16da0cf8fa0928b4c4593f5f804a3c887d4a21c318340b2";
   };
   ffmpeg = {
     version = "6.0";
