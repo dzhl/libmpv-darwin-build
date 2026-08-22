@@ -286,12 +286,12 @@ video_default_options = [
 ]
 
 audio_full_options = [
-    '--enable-decoders',
-    '--enable-hwaccels',
+    '--enable-bsfs',
     '--enable-parsers',
     '--enable-demuxers',
     '--enable-protocols',
-    '--enable-bsfs',
+    '--enable-hwaccels',
+    '--enable-decoders',
 
     # filters
     '--enable-filter=overlay',
@@ -311,10 +311,19 @@ video_full_options = [
     '--enable-decoder=h264',
     '--enable-decoder=truehd',
     '--enable-decoder=mlp',
+    '--enable-decoder=dca',
     '--enable-parser=truehd',
     '--enable-parser=mlp',
+    '--enable-parser=dca',
     '--enable-demuxer=truehd',
+    '--enable-demuxer=dts',
+    '--enable-demuxer=dtshd',
+    '--enable-demuxer=sup',
+    '--enable-bsf=truehd_core',
+    '--enable-bsf=mlp_header_to_pass',
+    '--enable-bsf=dca_core',
     '--enable-decoder=pgssub',
+    '--enable-decoder=dvdsub',
 ]
 
 audio_encodersgpl_options = [
