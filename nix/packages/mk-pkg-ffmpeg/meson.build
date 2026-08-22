@@ -26,7 +26,7 @@ flavor = get_option('flavor')
 # options
 disable_all_options = [
     '--disable-autodetect',
-    '--disable-all',
+    # '--disable-all', # 🌟 彻底关闭 --disable-all，切换为 100% 与 Android 绝对对齐的全功能黑名单模式！
     '--disable-x86asm',
     '--disable-runtime-cpudetect',
     '--disable-debug',
@@ -286,6 +286,22 @@ video_default_options = [
 ]
 
 audio_full_options = [
+    '--enable-decoder=truehd',
+    '--enable-decoder=mlp',
+    '--enable-decoder=dca',
+    '--enable-parser=truehd',
+    '--enable-parser=mlp',
+    '--enable-parser=dca',
+    '--enable-demuxer=truehd',
+    '--enable-demuxer=dts',
+    '--enable-demuxer=dtshd',
+    '--enable-demuxer=sup',
+    '--enable-bsf=truehd_core',
+    '--enable-bsf=mlp_header_to_pass',
+    '--enable-bsf=dca_core',
+    '--enable-decoder=pgssub',
+    '--enable-decoder=dvdsub',
+
     '--enable-bsfs',
     '--enable-parsers',
     '--enable-demuxers',
@@ -309,21 +325,6 @@ audio_full_options = [
 
 video_full_options = [
     '--enable-decoder=h264',
-    '--enable-decoder=truehd',
-    '--enable-decoder=mlp',
-    '--enable-decoder=dca',
-    '--enable-parser=truehd',
-    '--enable-parser=mlp',
-    '--enable-parser=dca',
-    '--enable-demuxer=truehd',
-    '--enable-demuxer=dts',
-    '--enable-demuxer=dtshd',
-    '--enable-demuxer=sup',
-    '--enable-bsf=truehd_core',
-    '--enable-bsf=mlp_header_to_pass',
-    '--enable-bsf=dca_core',
-    '--enable-decoder=pgssub',
-    '--enable-decoder=dvdsub',
 ]
 
 audio_encodersgpl_options = [
