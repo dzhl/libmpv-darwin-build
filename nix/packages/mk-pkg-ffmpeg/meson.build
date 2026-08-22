@@ -58,6 +58,11 @@ common_options = [
     '--disable-avdevice', # 🌟 禁用 libavdevice 硬件麦克风/摄像头采集模块（仅播放不需要）
     '--disable-indevs',
     '--disable-outdevs',
+    '--disable-encoders', # 🌟 禁用编码器（纯播放器无须编码）
+    '--disable-muxers',   # 🌟 禁用封装器
+    '--disable-programs', # 🌟 禁用命令行工具 (ffmpeg/ffprobe)
+    '--disable-doc',      # 🌟 禁用文档生成
+    '--disable-postproc', # 🌟 禁用旧版后处理库
 
     # '--enable-gpl', # uncomment it to include GPL code
     # '--enable-nonfree', # uncomment it to include unredistributable code
