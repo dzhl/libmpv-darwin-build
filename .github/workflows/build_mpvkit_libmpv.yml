@@ -22,7 +22,19 @@ jobs:
           xcodebuild -version
 
       - name: Build patched Libmpv.xcframework
-        run: python3 scripts/build_mpvkit_libmpv.py
+        run: |
+          set -o pipefail
+          python3 -u scripts/build_mpvkit_libmpv.py 2>&1 | tee build.log
+
+      - name: Report build failure tail as annotation
+        if: failure()
+        run: |
+          # 公共可读的注解中输出失败日志尾部，便于无鉴权排查
+          for f in build.log build_mpvkit/build/*/meson-logs/meson-log.txt; do
+            [ -f "$f" ] || continue
+            tail -n 60 "$f" | sed -e 's/%/%25/g' | awk -v name="$f" 'BEGIN{ORS="%0A"; printf "::error title=%s::", name} {print}' 
+            echo
+          done
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4

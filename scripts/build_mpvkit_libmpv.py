@@ -270,7 +270,8 @@ def prepare_mpv_source(repo_root: Path, work: Path, downloads: Path) -> Path:
     ]
     for p in patches:
         print(f"Applying patch: {p.name}", flush=True)
-        run(["patch", "-p1", "-i", str(p)], cwd=src_dir)
+        # git apply tolerates CRLF patch files (patch -p1 does not)
+        run(["git", "apply", "--ignore-whitespace", "--whitespace=nowarn", "-v", str(p)], cwd=src_dir)
     return src_dir
 
 
