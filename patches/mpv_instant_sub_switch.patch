@@ -1,0 +1,45 @@
+diff --git a/demux/demux.c b/demux/demux.c
+index d1accba..047db37 100644
+--- a/demux/demux.c
++++ b/demux/demux.c
+@@ -906,7 +906,7 @@ static void update_stream_selection_state(struct demux_internal *in,
+     for (int n = 0; n < in->num_ranges; n++) {
+         struct demux_cached_range *range = in->ranges[n];
+ 
+-        if (!ds->selected)
++        if (!ds->selected && ds->type != STREAM_SUB)
+             clear_queue(range->streams[ds->index]);
+ 
+         update_seek_ranges(range);
+@@ -2014,7 +2014,7 @@ static void add_packet_locked(struct sh_stream *stream, demux_packet_t *dp)
+ 
+     struct demux_queue *queue = ds->queue;
+ 
+-    bool drop = !ds->selected || in->seeking || ds->sh->attached_picture;
++    bool drop = (!ds->selected && ds->type != STREAM_SUB) || in->seeking || ds->sh->attached_picture;
+ 
+     if (!drop) {
+         // If libavformat splits packets, some packets will have pos unset, so
+@@ -3936,6 +3936,22 @@ static void initiate_refresh_seek(struct demux_internal *in,
+         return;
+ 
+     if (!normal_seek) {
++        if (stream->type == STREAM_SUB) {
++            struct demux_packet *target = NULL;
++            for (struct demux_packet *dp = stream->queue->head; dp; dp = dp->next) {
++                double pts = dp->pts != MP_NOPTS_VALUE ? dp->pts : dp->dts;
++                if (pts == MP_NOPTS_VALUE || pts >= start_ts) {
++                    target = dp;
++                    break;
++                }
++            }
++            stream->reader_head = target;
++            stream->eof = false;
++            wakeup_ds(stream);
++            MP_VERBOSE(in, "instant subtitle switch (cached=%d, start_ts=%f)\n",
++                       target != NULL, start_ts);
++            return;
++        }
+         if (!refresh_possible) {
+             MP_VERBOSE(in, "can't issue refresh seek\n");
+             return;

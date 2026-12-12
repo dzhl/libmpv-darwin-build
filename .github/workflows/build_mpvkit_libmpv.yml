@@ -1,0 +1,46 @@
+name: Build MPVKit Libmpv (Instant Sub Switch)
+
+on:
+  push:
+    branches:
+      - feat/mpvkit-1.0.0-instant-sub
+  workflow_dispatch:
+
+jobs:
+  build-libmpv-xcframework:
+    runs-on: macos-15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          brew install pkg-config ninja meson || true
+          python3 --version
+          meson --version
+          xcodebuild -version
+
+      - name: Build patched Libmpv.xcframework
+        run: python3 scripts/build_mpvkit_libmpv.py
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Libmpv.xcframework
+          path: |
+            dist/Libmpv.xcframework.zip
+            dist/Libmpv.xcframework.checksum.txt
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: mpvkit-1.0.0-sub-${{ github.run_number }}
+          name: MPVKit 1.0.0 + Instant Sub Switch (run ${{ github.run_number }})
+          body: |
+            Rebuilt `Libmpv.xcframework` from `mpv v0.41.0` with MPVKit 1.0.0 patches + `mpv_instant_sub_switch.patch`.
+          files: |
+            dist/Libmpv.xcframework.zip
+            dist/Libmpv.xcframework.checksum.txt
+          draft: false
+          prerelease: false
