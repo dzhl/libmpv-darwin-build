@@ -29,11 +29,15 @@ jobs:
       - name: Report build failure tail as annotation
         if: failure()
         run: |
-          # 公共可读的注解中输出失败日志尾部，便于无鉴权排查
-          for f in build.log build_mpvkit/build/*/meson-logs/meson-log.txt; do
+          if [ -f build.log ]; then
+            (grep -n -E "(error:|fatal error:|FAILED:)" build.log | tail -n 25; echo "---TAIL---"; tail -n 15 build.log) \
+              | sed -e "s#$GITHUB_WORKSPACE/##g" -e 's/%/%25/g' | cut -c1-240 \
+              | awk 'BEGIN{ORS="%0A"; printf "::error title=build.log errors::"} {print}'
+            echo
+          fi
+          for f in build_mpvkit/build/*/meson-logs/meson-log.txt; do
             [ -f "$f" ] || continue
-            # 注解长度有限：倒序输出最后 30 行（最新错误在最前），并裁剪路径前缀与超长行
-            tail -n 30 "$f" | tail -r 2>/dev/null | sed -e "s#$GITHUB_WORKSPACE/##g" -e 's/%/%25/g' | cut -c1-240 \
+            tail -n 20 "$f" | tail -r 2>/dev/null | sed -e "s#$GITHUB_WORKSPACE/##g" -e 's/%/%25/g' | cut -c1-240 \
               | awk -v name="$f" 'BEGIN{ORS="%0A"; printf "::error title=%s (reversed)::", name} {print}'
             echo
           done
