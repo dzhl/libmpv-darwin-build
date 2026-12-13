@@ -287,12 +287,12 @@ def build_target(target: dict, src_dir: Path, deps_prefix: Path, sdk_path: str, 
         "-Dvapoursynth=disabled",
         "-Drubberband=disabled",
         "-Dgpl=false",
-        "-Dswift-build=disabled",
         "-Dvideotoolbox-pl=enabled",
         "-Davfoundation=enabled",
     ]
     if target["os"] == "macos":
         meson_args += [
+            f"-Dswift-flags=-sdk {sdk_path} -target {target['arch']}-apple-macos11.0",
             "-Dcocoa=enabled",
             "-Dcoreaudio=enabled",
             "-Dgl-cocoa=enabled",
@@ -302,6 +302,7 @@ def build_target(target: dict, src_dir: Path, deps_prefix: Path, sdk_path: str, 
     else:
         meson_args += [
             "-Dvideotoolbox-gl=disabled",
+            "-Dswift-build=disabled",
             "-Daudiounit=enabled",
             "-Dcoreaudio=disabled",
             "-Dlua=disabled",
