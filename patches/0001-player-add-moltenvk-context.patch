@@ -61,7 +61,7 @@ new file mode 100644
 index 0000000000000000000000000000000000000000..445b907f795b24b8df80389394d4ae7b3f94c6e5
 --- /dev/null
 +++ forkDstPrefix/video/out/vulkan/context_moltenvk.m
-@@ -0,0 +1,96 @@
+@@ -0,0 +1,116 @@
 +/*
 + * This file is part of mpv.
 + *
@@ -90,6 +90,8 @@ index 0000000000000000000000000000000000000000..445b907f795b24b8df80389394d4ae7b
 +struct priv {
 +    struct mpvk_ctx vk;
 +    CAMetalLayer *layer;
++    int last_w;
++    int last_h;
 +};
 +
 +static void moltenvk_uninit(struct ra_ctx *ctx)
@@ -141,13 +143,31 @@ index 0000000000000000000000000000000000000000..445b907f795b24b8df80389394d4ae7b
 +{
 +    struct priv *p = ctx->priv;
 +    CGSize s = p->layer.drawableSize;
-+    ra_vk_ctx_resize(ctx, s.width, s.height);
++    int w = (int)s.width;
++    int h = (int)s.height;
++    if (w > 1 && h > 1) {
++        p->last_w = w;
++        p->last_h = h;
++        ra_vk_ctx_resize(ctx, w, h);
++    }
 +    return true;
 +}
 +
 +static int moltenvk_control(struct ra_ctx *ctx, int *events, int request, void *arg)
 +{
-+    return VO_NOTIMPL;
++    struct priv *p = ctx->priv;
++    if (p && p->layer) {
++        CGSize s = p->layer.drawableSize;
++        int w = (int)s.width;
++        int h = (int)s.height;
++        if (w > 1 && h > 1 && (w != p->last_w || h != p->last_h)) {
++            p->last_w = w;
++            p->last_h = h;
++            ra_vk_ctx_resize(ctx, w, h);
++            *events |= VO_EVENT_RESIZE;
++        }
++    }
++    return request == VOCTRL_CHECK_EVENTS ? VO_TRUE : VO_NOTIMPL;
 +}
 +
 +const struct ra_ctx_fns ra_ctx_vulkan_moltenvk = {
