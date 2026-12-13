@@ -154,9 +154,14 @@ def prepare_deps(work: Path, downloads: Path, plat: str, arch: str, sdk_path: st
             if cand_pc_dir.is_dir():
                 for pc_file in cand_pc_dir.glob("*.pc"):
                     text = pc_file.read_text(encoding="utf-8", errors="replace")
+                    has_prefix = re.search(r"(?m)^prefix=", text) is not None
                     text = re.sub(r"(?m)^prefix=.*$", f"prefix={prefix}", text)
-                    text = re.sub(r"(?m)^includedir=.*$", f"includedir={inc_dir}", text)
-                    text = re.sub(r"(?m)^libdir=.*$", f"libdir={lib_dir}", text)
+                    if not has_prefix:
+                        text = re.sub(r"(?m)^includedir=.*$", f"includedir={inc_dir}", text)
+                        text = re.sub(r"(?m)^libdir=.*$", f"libdir={lib_dir}", text)
+                    else:
+                        text = re.sub(r"(?m)^includedir=/[^\r\n]*/include(.*)$", rf"includedir={inc_dir}\1", text)
+                        text = re.sub(r"(?m)^libdir=/[^\r\n]*/lib(.*)$", rf"libdir={lib_dir}\1", text)
                     (pc_dir / pc_file.name).write_text(text, encoding="utf-8")
 
     # Provide Apple SDK system .pc fallbacks if referenced by Requires / Requires.private
@@ -237,6 +242,9 @@ def build_target(target: dict, src_dir: Path, deps_prefix: Path, sdk_path: str, 
         "-Wno-error=incompatible-function-pointer-types",
         "-O2",
     ]
+    luajit_inc = deps_prefix / "include" / "luajit-2.1"
+    if luajit_inc.is_dir():
+        common_flags.append(f"-I{luajit_inc}")
     link_flags = [
         "-arch", target["arch"],
         "-isysroot", sdk_path,
