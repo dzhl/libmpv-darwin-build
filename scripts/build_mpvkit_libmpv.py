@@ -262,6 +262,10 @@ def prepare_mpv_source(repo_root: Path, work: Path, downloads: Path) -> Path:
     extracted = next(tmp_extract.iterdir())
     shutil.move(str(extracted), str(src_dir))
 
+    # src_dir 位于工作流 checkout 仓库内部，必须初始化独立 git 仓库，
+    # 否则 git apply 会按外层仓库根路径解析并静默 "Skipped patch"
+    run(["git", "init", "-q"], cwd=src_dir)
+
     patches = [
         repo_root / "patches" / "0001-player-add-moltenvk-context.patch",
         repo_root / "patches" / "0002-revert-build-static.patch",
@@ -271,7 +275,13 @@ def prepare_mpv_source(repo_root: Path, work: Path, downloads: Path) -> Path:
     for p in patches:
         print(f"Applying patch: {p.name}", flush=True)
         # git apply tolerates CRLF patch files (patch -p1 does not)
-        run(["git", "apply", "--ignore-whitespace", "--whitespace=nowarn", "-v", str(p)], cwd=src_dir)
+        out = subprocess.run(
+            ["git", "apply", "--ignore-whitespace", "--whitespace=nowarn", "-v", str(p)],
+            cwd=src_dir, capture_output=True, text=True,
+        )
+        print(out.stdout + out.stderr, flush=True)
+        if out.returncode != 0 or "Skipped patch" in (out.stdout + out.stderr):
+            raise SystemExit(f"Patch failed or skipped: {p.name}")
     return src_dir
 
 
