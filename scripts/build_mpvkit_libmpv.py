@@ -155,8 +155,8 @@ def prepare_deps(work: Path, downloads: Path, plat: str, arch: str, sdk_path: st
                 for pc_file in cand_pc_dir.glob("*.pc"):
                     text = pc_file.read_text(encoding="utf-8", errors="replace")
                     text = re.sub(r"(?m)^prefix=.*$", f"prefix={prefix}", text)
-                    text = re.sub(r"(?m)^includedir=.*$", "includedir=${prefix}/include", text)
-                    text = re.sub(r"(?m)^libdir=.*$", "libdir=${prefix}/lib", text)
+                    text = re.sub(r"(?m)^includedir=.*$", f"includedir={inc_dir}", text)
+                    text = re.sub(r"(?m)^libdir=.*$", f"libdir={lib_dir}", text)
                     (pc_dir / pc_file.name).write_text(text, encoding="utf-8")
 
     # Provide Apple SDK system .pc fallbacks if referenced by Requires / Requires.private
