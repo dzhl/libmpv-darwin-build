@@ -2,7 +2,7 @@ diff --git a/demux/demux.c b/demux/demux.c
 index d1accba..047db37 100644
 --- a/demux/demux.c
 +++ b/demux/demux.c
-@@ -906,7 +906,7 @@ static void update_stream_selection_state(struct demux_internal *in,
+@@ -960,7 +960,7 @@ static void update_stream_selection_state(struct demux_internal *in,
      for (int n = 0; n < in->num_ranges; n++) {
          struct demux_cached_range *range = in->ranges[n];
  
@@ -11,7 +11,7 @@ index d1accba..047db37 100644
              clear_queue(range->streams[ds->index]);
  
          update_seek_ranges(range);
-@@ -2014,7 +2014,7 @@ static void add_packet_locked(struct sh_stream *stream, demux_packet_t *dp)
+@@ -2175,7 +2175,7 @@ static void add_packet_locked(struct sh_stream *stream, demux_packet_t *dp)
  
      struct demux_queue *queue = ds->queue;
  
@@ -20,19 +20,29 @@ index d1accba..047db37 100644
  
      if (!drop) {
          // If libavformat splits packets, some packets will have pos unset, so
-@@ -3936,6 +3936,22 @@ static void initiate_refresh_seek(struct demux_internal *in,
+@@ -4207,6 +4207,32 @@ static void initiate_refresh_seek(struct demux_internal *in,
          return;
  
      if (!normal_seek) {
 +        if (stream->type == STREAM_SUB) {
 +            struct demux_packet *target = NULL;
++            struct demux_packet *prev_sub = NULL;
 +            for (struct demux_packet *dp = stream->queue->head; dp; dp = dp->next) {
 +                double pts = dp->pts != MP_NOPTS_VALUE ? dp->pts : dp->dts;
 +                if (pts == MP_NOPTS_VALUE || pts >= start_ts) {
++                    target = prev_sub ? prev_sub : dp;
++                    break;
++                }
++                if (dp->duration > 0 && pts + dp->duration >= start_ts) {
 +                    target = dp;
 +                    break;
 +                }
++                if (dp->duration <= 0 && start_ts - pts <= 10.0) {
++                    prev_sub = dp;
++                }
 +            }
++            if (!target && prev_sub)
++                target = prev_sub;
 +            stream->reader_head = target;
 +            stream->eof = false;
 +            wakeup_ds(stream);
@@ -43,3 +53,33 @@ index d1accba..047db37 100644
          if (!refresh_possible) {
              MP_VERBOSE(in, "can't issue refresh seek\n");
              return;
+diff --git a/demux/demux_lavf.c b/demux/demux_lavf.c
+index 1111111..2222222 100644
+--- a/demux/demux_lavf.c
++++ b/demux/demux_lavf.c
+@@ -645,8 +645,9 @@ static void select_tracks(struct demuxer *demuxer, int start)
+     for (int n = start; n < priv->num_streams; n++) {
+         struct sh_stream *stream = priv->streams[n]->sh;
+         AVStream *st = priv->avfc->streams[n];
+-        bool selected = stream && demux_stream_is_selected(stream) &&
+-                        !stream->attached_picture;
++        bool selected = stream &&
++                        (demux_stream_is_selected(stream) || stream->type == STREAM_SUB) &&
++                        !stream->attached_picture;
+         if (!selected && priv->streams[n]->dovi_split) {
+             struct sh_stream *el =
+                 mp_dovi_split_el_stream(priv->streams[n]->dovi_split);
+diff --git a/demux/demux_mkv.c b/demux/demux_mkv.c
+index 1111111..2222222 100644
+--- a/demux/demux_mkv.c
++++ b/demux/demux_mkv.c
+@@ -3144,7 +3144,8 @@ static int handle_block(demuxer_t *demuxer, struct mkv_track *track,
+                                     ? mp_dovi_split_el_stream(track->dovi_split)
+                                     : NULL;
+     bool need_for_split = split_el && demux_stream_is_selected(split_el);
+-    if (!demux_stream_is_selected(stream) && !need_for_split)
++    if (!demux_stream_is_selected(stream) && !need_for_split &&
++        (!stream || stream->type != STREAM_SUB))
+         return 0;
+ 
+     current_pts = tc / 1e9 - track->codec_delay;

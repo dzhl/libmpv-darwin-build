@@ -16,9 +16,17 @@ jobs:
 
       - name: Install build tools
         run: |
-          brew install pkg-config ninja meson || true
+          python3 -m pip install --user --break-system-packages meson ninja
+          PY_USER_BIN="$(python3 -c 'import site; print(site.USER_BASE + "/bin")')"
+          echo "$PY_USER_BIN" >> "$GITHUB_PATH"
+          export PATH="$PY_USER_BIN:$PATH"
+          if ! command -v pkg-config >/dev/null 2>&1; then
+            HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1 brew install pkg-config
+          fi
           python3 --version
           meson --version
+          ninja --version
+          pkg-config --version
           xcodebuild -version
 
       - name: Build patched Libmpv.xcframework
