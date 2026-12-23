@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Build Libmpv.xcframework (mpv v0.41.0 + MPVKit 1.0.0 patches + mpv_instant_sub_switch.patch)
-by reusing prebuilt *-all.zip SDK bundles from MPVKit 1.0.0.
+Build Libmpv.xcframework (mpv v0.42.0 + MPVKit 1.1.1 patches + mpv_instant_sub_switch.patch)
+by reusing prebuilt *-all.zip SDK bundles from MPVKit 1.1.1.
 """
 
 import hashlib
@@ -13,13 +13,13 @@ import tarfile
 import urllib.request
 from pathlib import Path
 
-MPV_VERSION = "v0.41.0"
+MPV_VERSION = "v0.42.0"
 MPV_URL = f"https://github.com/mpv-player/mpv/archive/refs/tags/{MPV_VERSION}.tar.gz"
-BASE_XCFRAMEWORK_URL = "https://github.com/mpvkit/MPVKit/releases/download/1.0.0/Libmpv.xcframework.zip"
+BASE_XCFRAMEWORK_URL = "https://github.com/mpvkit/MPVKit/releases/download/1.1.1/Libmpv.xcframework.zip"
 
 ALL_BUNDLES = {
-    "ffmpeg": "https://github.com/mpvkit/MPVKit/releases/download/1.0.0/FFmpeg-all.zip",
-    "libplacebo": "https://github.com/mpvkit/libplacebo-build/releases/download/7.360.1/libplacebo-all.zip",
+    "ffmpeg": "https://github.com/mpvkit/MPVKit/releases/download/1.1.1/FFmpeg-all.zip",
+    "libplacebo": "https://github.com/mpvkit/libplacebo-build/releases/download/7.387.0/libplacebo-all.zip",
     "libass": "https://github.com/mpvkit/libass-build/releases/download/0.17.5/libass-all.zip",
     "libfreetype": "https://github.com/mpvkit/libass-build/releases/download/0.17.5/libfreetype-all.zip",
     "libfribidi": "https://github.com/mpvkit/libass-build/releases/download/0.17.5/libfribidi-all.zip",
@@ -204,6 +204,7 @@ def prepare_mpv_source(repo_root: Path, work: Path, downloads: Path) -> Path:
         repo_root / "patches" / "0001-player-add-moltenvk-context.patch",
         repo_root / "patches" / "0002-revert-build-static.patch",
         repo_root / "patches" / "0003-enable-avfoundation-ao-tvos.patch",
+        repo_root / "patches" / "0004-default-tls-verify-off.patch",
         repo_root / "patches" / "mpv_instant_sub_switch.patch",
     ]
     for p in patches:
@@ -294,6 +295,7 @@ def build_target(target: dict, src_dir: Path, deps_prefix: Path, sdk_path: str, 
         "-Djpeg=disabled",
         "-Dvapoursynth=disabled",
         "-Drubberband=disabled",
+        "-Dlibcurl=disabled",
         "-Dgpl=false",
         "-Dvideotoolbox-pl=enabled",
         "-Davfoundation=enabled",
@@ -378,7 +380,8 @@ def main():
     ]:
         raw = bin_p.read_bytes()
         assert b"instant subtitle switch" in raw, f"{label} missing instant subtitle switch!"
-        print(f"[verified] {label}: instant subtitle switch present ({len(raw)} bytes)", flush=True)
+        assert b"0.42.0" in raw, f"{label} missing mpv 0.42.0 version string!"
+        print(f"[verified] {label}: mpv 0.42.0 + instant subtitle switch present ({len(raw)} bytes)", flush=True)
 
     out_zip = out_dir / "Libmpv.xcframework.zip"
     if out_zip.exists():
