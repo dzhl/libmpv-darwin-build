@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
-Build Libmpv.xcframework (mpv v0.42.0 + MPVKit 1.1.1 patches + mpv_instant_sub_switch.patch)
-by reusing prebuilt *-all.zip SDK bundles from MPVKit 1.1.1.
+Build Libmpv.xcframework + GPL FFmpeg n9.1 XCFrameworks (with libdavs2 AVS2 + libuavs3d AVS3)
+from mpv v0.42.0 + MPVKit 1.1.1 patches + mpv_instant_sub_switch.patch + mpv_ad_orender.patch,
+reusing all non-FFmpeg prebuilt *-all.zip SDK bundles from MPVKit 1.1.1.
 """
 
 import hashlib
@@ -9,16 +10,32 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tarfile
 import urllib.request
 from pathlib import Path
 
 MPV_VERSION = "v0.42.0"
 MPV_URL = f"https://github.com/mpv-player/mpv/archive/refs/tags/{MPV_VERSION}.tar.gz"
-BASE_XCFRAMEWORK_URL = "https://github.com/mpvkit/MPVKit/releases/download/1.1.1/Libmpv.xcframework.zip"
+FFMPEG_VERSION = "n9.1"
+FFMPEG_URL = f"https://github.com/FFmpeg/FFmpeg/archive/refs/tags/{FFMPEG_VERSION}.tar.gz"
+DAVS2_GIT = "https://github.com/saindriches/davs2.git"
 
+MPVKIT_RELEASE = "https://github.com/mpvkit/MPVKit/releases/download/1.1.1"
+BASE_XCFRAMEWORK_URL = f"{MPVKIT_RELEASE}/Libmpv.xcframework.zip"
+
+FFMPEG_LIBS = [
+    ("Libavcodec", "libavcodec.a"),
+    ("Libavdevice", "libavdevice.a"),
+    ("Libavfilter", "libavfilter.a"),
+    ("Libavformat", "libavformat.a"),
+    ("Libavutil", "libavutil.a"),
+    ("Libswresample", "libswresample.a"),
+    ("Libswscale", "libswscale.a"),
+]
+
+# Reuse all non-FFmpeg prebuilt dependencies from MPVKit 1.1.1
 ALL_BUNDLES = {
-    "ffmpeg": "https://github.com/mpvkit/MPVKit/releases/download/1.1.1/FFmpeg-all.zip",
     "libplacebo": "https://github.com/mpvkit/libplacebo-build/releases/download/7.387.0/libplacebo-all.zip",
     "libass": "https://github.com/mpvkit/libass-build/releases/download/0.17.5/libass-all.zip",
     "libfreetype": "https://github.com/mpvkit/libass-build/releases/download/0.17.5/libfreetype-all.zip",
@@ -47,6 +64,8 @@ TARGETS = [
         "os": "ios",
         "sdk": "iphoneos",
         "arch": "arm64",
+        "ffmpeg_arch": "aarch64",
+        "host_triple": "aarch64-apple-darwin",
         "meson_cpu_family": "aarch64",
         "meson_cpu": "arm64",
         "min_flag": "-miphoneos-version-min=15.0",
@@ -57,6 +76,8 @@ TARGETS = [
         "os": "ios",
         "sdk": "iphonesimulator",
         "arch": "arm64",
+        "ffmpeg_arch": "aarch64",
+        "host_triple": "aarch64-apple-darwin",
         "meson_cpu_family": "aarch64",
         "meson_cpu": "arm64",
         "min_flag": "-mios-simulator-version-min=15.0",
@@ -67,6 +88,8 @@ TARGETS = [
         "os": "ios",
         "sdk": "iphonesimulator",
         "arch": "x86_64",
+        "ffmpeg_arch": "x86_64",
+        "host_triple": "x86_64-apple-darwin",
         "meson_cpu_family": "x86_64",
         "meson_cpu": "x86_64",
         "min_flag": "-mios-simulator-version-min=15.0",
@@ -77,6 +100,8 @@ TARGETS = [
         "os": "macos",
         "sdk": "macosx",
         "arch": "arm64",
+        "ffmpeg_arch": "aarch64",
+        "host_triple": "aarch64-apple-darwin",
         "meson_cpu_family": "aarch64",
         "meson_cpu": "arm64",
         "min_flag": "-mmacosx-version-min=11.0",
@@ -87,11 +112,20 @@ TARGETS = [
         "os": "macos",
         "sdk": "macosx",
         "arch": "x86_64",
+        "ffmpeg_arch": "x86_64",
+        "host_triple": "x86_64-apple-darwin",
         "meson_cpu_family": "x86_64",
         "meson_cpu": "x86_64",
         "min_flag": "-mmacosx-version-min=11.0",
     },
 ]
+
+
+def ncpu() -> int:
+    try:
+        return int(subprocess.check_output(["sysctl", "-n", "hw.ncpu"], text=True).strip())
+    except Exception:
+        return 4
 
 
 def run(cmd, env=None, cwd=None):
@@ -132,7 +166,6 @@ def prepare_deps(work: Path, downloads: Path, plat: str, arch: str, sdk_path: st
             extract_dir.mkdir(parents=True, exist_ok=True)
             run(["unzip", "-q", "-o", str(zip_path), "-d", str(extract_dir)])
 
-        # 1. Copy headers (either top-level include/ or lib/<plat>/thin/<arch>/include/)
         for cand_inc in [
             extract_dir / "include",
             extract_dir / "lib" / plat / "thin" / arch / "include",
@@ -140,13 +173,11 @@ def prepare_deps(work: Path, downloads: Path, plat: str, arch: str, sdk_path: st
             if cand_inc.is_dir():
                 shutil.copytree(cand_inc, inc_dir, dirs_exist_ok=True, symlinks=True)
 
-        # 2. Copy static libraries (.a) for this platform/arch
         thin_lib = extract_dir / "lib" / plat / "thin" / arch / "lib"
         if thin_lib.is_dir():
             for a_file in thin_lib.glob("*.a"):
                 shutil.copy2(a_file, lib_dir / a_file.name)
 
-        # 3. Copy & rewrite .pc files
         for cand_pc_dir in [
             extract_dir / "pkgconfig-example" / plat / arch,
             extract_dir / "lib" / plat / "thin" / arch / "lib" / "pkgconfig",
@@ -164,7 +195,6 @@ def prepare_deps(work: Path, downloads: Path, plat: str, arch: str, sdk_path: st
                         text = re.sub(r"(?m)^libdir=/[^\r\n]*/lib(.*)$", rf"libdir={lib_dir}\1", text)
                     (pc_dir / pc_file.name).write_text(text, encoding="utf-8")
 
-    # Provide Apple SDK system .pc fallbacks if referenced by Requires / Requires.private
     sys_pcs = {
         "libxml-2.0.pc": (
             f"Name: libXML\nDescription: libXML library\nVersion: 2.9.13\n"
@@ -182,6 +212,176 @@ def prepare_deps(work: Path, downloads: Path, plat: str, arch: str, sdk_path: st
     return prefix
 
 
+def prepare_davs2_source(work: Path) -> Path:
+    src = work / "davs2-src"
+    if not src.exists():
+        run(["git", "clone", "--depth", "1", DAVS2_GIT, str(src)])
+    return src
+
+
+def prepare_ffmpeg_source(work: Path, downloads: Path) -> Path:
+    tar_path = downloads / f"ffmpeg-{FFMPEG_VERSION}.tar.gz"
+    download(FFMPEG_URL, tar_path)
+    src_dir = work / "ffmpeg-src"
+    if src_dir.exists():
+        return src_dir
+    tmp = work / "ffmpeg-extract"
+    if tmp.exists():
+        shutil.rmtree(tmp)
+    with tarfile.open(tar_path) as tf:
+        tf.extractall(tmp)
+    extracted = next(tmp.iterdir())
+    shutil.move(str(extracted), str(src_dir))
+    return src_dir
+
+
+def build_davs2(target: dict, davs2_src: Path, deps_prefix: Path, sdk_path: str, work: Path):
+    if (deps_prefix / "lib" / "libdavs2.a").exists():
+        return
+    name = target["name"]
+    build_root = work / "davs2-build" / name
+    if build_root.exists():
+        shutil.rmtree(build_root)
+    shutil.copytree(davs2_src, build_root)
+
+    cc = subprocess.check_output(["xcrun", "--sdk", target["sdk"], "--find", "clang"], text=True).strip()
+    cxx = subprocess.check_output(["xcrun", "--sdk", target["sdk"], "--find", "clang++"], text=True).strip()
+    ar = subprocess.check_output(["xcrun", "--sdk", target["sdk"], "--find", "ar"], text=True).strip()
+    ranlib = subprocess.check_output(["xcrun", "--sdk", target["sdk"], "--find", "ranlib"], text=True).strip()
+
+    flags = f"-arch {target['arch']} -isysroot {sdk_path} {target['min_flag']} -O2 -fPIC"
+    env = os.environ.copy()
+    env["CONF"] = "1"
+    env["CC"] = f"{cc} {flags}"
+    env["CXX"] = f"{cxx} {flags}"
+    env["AR"] = ar
+    env["RANLIB"] = ranlib
+
+    cfg_dir = build_root / "build" / "linux"
+    run(
+        [
+            "./configure",
+            f"--host={target['host_triple']}",
+            f"--prefix={deps_prefix}",
+            "--disable-cli",
+            "--bit-depth=10",
+            "--disable-asm",
+            f"--extra-cflags={flags}",
+            f"--extra-cxxflags={flags}",
+            f"--extra-ldflags=-arch {target['arch']} -isysroot {sdk_path} {target['min_flag']}",
+        ],
+        env=env,
+        cwd=cfg_dir,
+    )
+    run(["make", f"-j{ncpu()}"], env=env, cwd=cfg_dir)
+    run(["make", "install"], env=env, cwd=cfg_dir)
+
+    pc_path = deps_prefix / "lib" / "pkgconfig" / "davs2.pc"
+    if pc_path.exists():
+        pc_text = pc_path.read_text(encoding="utf-8")
+        pc_text = pc_text.replace("-lstdc++", "-lc++")
+        if "-lc++" not in pc_text:
+            pc_text = re.sub(r"(?m)^(Libs:.*)$", r"\1 -lc++", pc_text)
+        pc_path.write_text(pc_text, encoding="utf-8")
+
+
+def build_ffmpeg(target: dict, ffmpeg_src: Path, deps_prefix: Path, sdk_path: str, work: Path):
+    if (deps_prefix / "lib" / "libavcodec.a").exists() and (deps_prefix / ".ffmpeg_gpl_ready").exists():
+        return
+    name = target["name"]
+    build_dir = work / "ffmpeg-build" / name
+    if build_dir.exists():
+        shutil.rmtree(build_dir)
+    build_dir.mkdir(parents=True, exist_ok=True)
+
+    cc = subprocess.check_output(["xcrun", "--sdk", target["sdk"], "--find", "clang"], text=True).strip()
+    cxx = subprocess.check_output(["xcrun", "--sdk", target["sdk"], "--find", "clang++"], text=True).strip()
+    ar = subprocess.check_output(["xcrun", "--sdk", target["sdk"], "--find", "ar"], text=True).strip()
+    ranlib = subprocess.check_output(["xcrun", "--sdk", target["sdk"], "--find", "ranlib"], text=True).strip()
+    strip = subprocess.check_output(["xcrun", "--sdk", target["sdk"], "--find", "strip"], text=True).strip()
+
+    cflags = f"-arch {target['arch']} -isysroot {sdk_path} {target['min_flag']} -I{deps_prefix / 'include'} -O2"
+    ldflags = f"-arch {target['arch']} -isysroot {sdk_path} {target['min_flag']} -L{deps_prefix / 'lib'}"
+
+    env = os.environ.copy()
+    env["PKG_CONFIG_LIBDIR"] = str(deps_prefix / "lib" / "pkgconfig")
+    env["PKG_CONFIG_PATH"] = str(deps_prefix / "lib" / "pkgconfig")
+    env["SDKROOT"] = sdk_path
+
+    cfg = [
+        str(ffmpeg_src / "configure"),
+        f"--prefix={deps_prefix}",
+        "--target-os=darwin",
+        f"--arch={target['ffmpeg_arch']}",
+        "--enable-cross-compile",
+        f"--cc={cc}",
+        f"--cxx={cxx}",
+        f"--ar={ar}",
+        f"--ranlib={ranlib}",
+        f"--strip={strip}",
+        "--pkg-config=pkg-config",
+        "--pkg-config-flags=--static",
+        f"--extra-cflags={cflags}",
+        f"--extra-cxxflags={cflags}",
+        f"--extra-ldflags={ldflags}",
+        "--enable-gpl",
+        "--enable-version3",
+        "--enable-static",
+        "--disable-shared",
+        "--disable-programs",
+        "--disable-doc",
+        "--disable-debug",
+        "--enable-pic",
+        "--enable-optimizations",
+        "--enable-avcodec",
+        "--enable-avformat",
+        "--enable-avfilter",
+        "--enable-avutil",
+        "--enable-avdevice",
+        "--enable-swresample",
+        "--enable-swscale",
+        "--disable-indevs",
+        "--disable-outdevs",
+        "--disable-vulkan",
+        "--enable-videotoolbox",
+        "--enable-audiotoolbox",
+        "--enable-gnutls",
+        "--enable-libdav1d",
+        "--enable-libdavs2",
+        "--enable-libuavs3d",
+        "--enable-libxml2",
+        "--enable-zlib",
+        "--enable-bzlib",
+        "--enable-iconv",
+        "--enable-network",
+    ]
+    if target["arch"] == "arm64":
+        cfg.append("--enable-neon")
+    else:
+        cfg.append("--disable-x86asm")
+
+    try:
+        run(cfg, env=env, cwd=build_dir)
+    except subprocess.CalledProcessError:
+        cfg_log = build_dir / "ffbuild" / "config.log"
+        if cfg_log.exists():
+            print("=== FFmpeg config.log tail ===", flush=True)
+            print("\n".join(cfg_log.read_text(errors="replace").splitlines()[-60:]), flush=True)
+        raise
+
+    run(["make", f"-j{ncpu()}"], env=env, cwd=build_dir)
+    run(["make", "install"], env=env, cwd=build_dir)
+
+    # Merge libdavs2.a into libavcodec.a so consumers don't need a new XCFramework target
+    avcodec_a = deps_prefix / "lib" / "libavcodec.a"
+    davs2_a = deps_prefix / "lib" / "libdavs2.a"
+    merged_a = deps_prefix / "lib" / "libavcodec_merged.a"
+    run(["libtool", "-static", "-o", str(merged_a), str(avcodec_a), str(davs2_a)])
+    shutil.move(str(merged_a), str(avcodec_a))
+
+    (deps_prefix / ".ffmpeg_gpl_ready").write_text("ok", encoding="utf-8")
+
+
 def prepare_mpv_source(repo_root: Path, work: Path, downloads: Path) -> Path:
     mpv_tar = downloads / f"mpv-{MPV_VERSION}.tar.gz"
     download(MPV_URL, mpv_tar)
@@ -196,8 +396,6 @@ def prepare_mpv_source(repo_root: Path, work: Path, downloads: Path) -> Path:
     extracted = next(tmp_extract.iterdir())
     shutil.move(str(extracted), str(src_dir))
 
-    # src_dir 位于工作流 checkout 仓库内部，必须初始化独立 git 仓库，
-    # 否则 git apply 会按外层仓库根路径解析并静默 "Skipped patch"
     run(["git", "init", "-q"], cwd=src_dir)
 
     patches = [
@@ -297,7 +495,7 @@ def build_target(target: dict, src_dir: Path, deps_prefix: Path, sdk_path: str, 
         "-Dvapoursynth=disabled",
         "-Drubberband=disabled",
         "-Dlibcurl=disabled",
-        "-Dgpl=false",
+        "-Dgpl=true",
         "-Dvideotoolbox-pl=enabled",
         "-Davfoundation=enabled",
     ]
@@ -331,6 +529,52 @@ def build_target(target: dict, src_dir: Path, deps_prefix: Path, sdk_path: str, 
     return install_dir
 
 
+def repack_xcframework(
+    fw_name: str,
+    base_url: str,
+    ios_arm64_lib: Path,
+    ios_sim_arm64_lib: Path,
+    ios_sim_x64_lib: Path,
+    macos_arm64_lib: Path,
+    macos_x64_lib: Path,
+    work: Path,
+    downloads: Path,
+    out_dir: Path,
+) -> tuple[Path, str]:
+    base_zip = downloads / f"{fw_name}-base.xcframework.zip"
+    download(base_url, base_zip)
+    xc_work = work / "xc_repack" / fw_name
+    if xc_work.exists():
+        shutil.rmtree(xc_work)
+    xc_work.mkdir(parents=True, exist_ok=True)
+    run(["unzip", "-q", "-o", str(base_zip), "-d", str(xc_work)])
+
+    xcfw = xc_work / f"{fw_name}.xcframework"
+    shutil.copy2(ios_arm64_lib, xcfw / "ios-arm64" / f"{fw_name}.framework" / fw_name)
+    run([
+        "lipo", "-create",
+        str(ios_sim_arm64_lib),
+        str(ios_sim_x64_lib),
+        "-output",
+        str(xcfw / "ios-arm64_x86_64-simulator" / f"{fw_name}.framework" / fw_name),
+    ])
+    run([
+        "lipo", "-create",
+        str(macos_arm64_lib),
+        str(macos_x64_lib),
+        "-output",
+        str(xcfw / "macos-arm64_x86_64" / f"{fw_name}.framework" / "Versions" / "A" / fw_name),
+    ])
+
+    out_zip = out_dir / f"{fw_name}.xcframework.zip"
+    if out_zip.exists():
+        out_zip.unlink()
+    run(["zip", "-r", "-y", str(out_zip), f"{fw_name}.xcframework"], cwd=xc_work)
+    sha256 = hashlib.sha256(out_zip.read_bytes()).hexdigest()
+    print(f"Built {out_zip.name} (sha256={sha256})", flush=True)
+    return out_zip, sha256
+
+
 def main():
     repo_root = Path(__file__).resolve().parent.parent
     work = repo_root / "build_mpvkit"
@@ -338,60 +582,75 @@ def main():
     out_dir = repo_root / "dist"
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    src_dir = prepare_mpv_source(repo_root, work, downloads)
+    davs2_src = prepare_davs2_source(work)
+    ffmpeg_src = prepare_ffmpeg_source(work, downloads)
+    mpv_src = prepare_mpv_source(repo_root, work, downloads)
 
-    built = {}
+    deps_map = {}
+    built_mpv = {}
     for t in TARGETS:
         sdk_path = get_sdk_path(t["sdk"])
         deps_prefix = prepare_deps(work, downloads, t["plat"], t["arch"], sdk_path)
-        built[t["name"]] = build_target(t, src_dir, deps_prefix, sdk_path, work)
+        build_davs2(t, davs2_src, deps_prefix, sdk_path, work)
+        build_ffmpeg(t, ffmpeg_src, deps_prefix, sdk_path, work)
+        deps_map[t["name"]] = deps_prefix
+        built_mpv[t["name"]] = build_target(t, mpv_src, deps_prefix, sdk_path, work)
 
-    base_zip = downloads / "Libmpv-base.xcframework.zip"
-    download(BASE_XCFRAMEWORK_URL, base_zip)
-    xc_work = work / "xc_repack"
-    if xc_work.exists():
-        shutil.rmtree(xc_work)
-    xc_work.mkdir(parents=True, exist_ok=True)
-    run(["unzip", "-q", "-o", str(base_zip), "-d", str(xc_work)])
+    checksums = []
 
-    xcfw = xc_work / "Libmpv.xcframework"
-    shutil.copy2(
-        built["ios-arm64"] / "lib" / "libmpv.a",
-        xcfw / "ios-arm64" / "Libmpv.framework" / "Libmpv",
+    # 1. Repack Libmpv.xcframework
+    _, mpv_sha = repack_xcframework(
+        "Libmpv",
+        BASE_XCFRAMEWORK_URL,
+        built_mpv["ios-arm64"] / "lib" / "libmpv.a",
+        built_mpv["ios-sim-arm64"] / "lib" / "libmpv.a",
+        built_mpv["ios-sim-x86_64"] / "lib" / "libmpv.a",
+        built_mpv["macos-arm64"] / "lib" / "libmpv.a",
+        built_mpv["macos-x86_64"] / "lib" / "libmpv.a",
+        work,
+        downloads,
+        out_dir,
     )
-    run([
-        "lipo", "-create",
-        str(built["ios-sim-arm64"] / "lib" / "libmpv.a"),
-        str(built["ios-sim-x86_64"] / "lib" / "libmpv.a"),
-        "-output",
-        str(xcfw / "ios-arm64_x86_64-simulator" / "Libmpv.framework" / "Libmpv"),
-    ])
-    run([
-        "lipo", "-create",
-        str(built["macos-arm64"] / "lib" / "libmpv.a"),
-        str(built["macos-x86_64"] / "lib" / "libmpv.a"),
-        "-output",
-        str(xcfw / "macos-arm64_x86_64" / "Libmpv.framework" / "Versions" / "A" / "Libmpv"),
-    ])
+    (out_dir / "Libmpv.xcframework.checksum.txt").write_text(mpv_sha + "\n", encoding="utf-8")
+    checksums.append(f"Libmpv.xcframework.zip  {mpv_sha}")
 
+    # Verify Libmpv binaries
+    xc_mpv = work / "xc_repack" / "Libmpv" / "Libmpv.xcframework"
     for label, bin_p in [
-        ("ios-arm64", xcfw / "ios-arm64" / "Libmpv.framework" / "Libmpv"),
-        ("ios-sim", xcfw / "ios-arm64_x86_64-simulator" / "Libmpv.framework" / "Libmpv"),
-        ("macos", xcfw / "macos-arm64_x86_64" / "Libmpv.framework" / "Versions" / "A" / "Libmpv"),
+        ("ios-arm64", xc_mpv / "ios-arm64" / "Libmpv.framework" / "Libmpv"),
+        ("ios-sim", xc_mpv / "ios-arm64_x86_64-simulator" / "Libmpv.framework" / "Libmpv"),
+        ("macos", xc_mpv / "macos-arm64_x86_64" / "Libmpv.framework" / "Versions" / "A" / "Libmpv"),
     ]:
         raw = bin_p.read_bytes()
         assert b"instant subtitle switch" in raw, f"{label} missing instant subtitle switch!"
         assert b"0.42.0" in raw, f"{label} missing mpv 0.42.0 version string!"
-        print(f"[verified] {label}: mpv 0.42.0 + instant subtitle switch present ({len(raw)} bytes)", flush=True)
+        assert b"ad_orender" in raw, f"{label} missing ad_orender!"
+        print(f"[verified] {label}: mpv 0.42.0 + instant sub + ad_orender ({len(raw)} bytes)", flush=True)
 
-    out_zip = out_dir / "Libmpv.xcframework.zip"
-    if out_zip.exists():
-        out_zip.unlink()
-    run(["zip", "-r", "-y", str(out_zip), "Libmpv.xcframework"], cwd=xc_work)
+    # 2. Repack all 7 GPL FFmpeg XCFrameworks (Libavcodec includes merged libdavs2.a)
+    for fw_name, lib_file in FFMPEG_LIBS:
+        _, sha = repack_xcframework(
+            fw_name,
+            f"{MPVKIT_RELEASE}/{fw_name}.xcframework.zip",
+            deps_map["ios-arm64"] / "lib" / lib_file,
+            deps_map["ios-sim-arm64"] / "lib" / lib_file,
+            deps_map["ios-sim-x86_64"] / "lib" / lib_file,
+            deps_map["macos-arm64"] / "lib" / lib_file,
+            deps_map["macos-x86_64"] / "lib" / lib_file,
+            work,
+            downloads,
+            out_dir,
+        )
+        checksums.append(f"{fw_name}.xcframework.zip  {sha}")
 
-    sha256 = hashlib.sha256(out_zip.read_bytes()).hexdigest()
-    (out_dir / "Libmpv.xcframework.checksum.txt").write_text(sha256 + "\n", encoding="utf-8")
-    print(f"Built {out_zip} (sha256={sha256})", flush=True)
+    # Verify libdavs2 + libuavs3d present in Libavcodec
+    avc_ios = work / "xc_repack" / "Libavcodec" / "Libavcodec.xcframework" / "ios-arm64" / "Libavcodec.framework" / "Libavcodec"
+    avc_raw = avc_ios.read_bytes()
+    assert b"davs2_decoder_open" in avc_raw, "Libavcodec ios-arm64 missing davs2_decoder_open!"
+    assert b"uavs3d" in avc_raw, "Libavcodec ios-arm64 missing uavs3d!"
+    print("[verified] Libavcodec ios-arm64: libdavs2 (AVS2) + libuavs3d (AVS3) present!", flush=True)
+
+    (out_dir / "checksums.txt").write_text("\n".join(checksums) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

@@ -53,20 +53,20 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Libmpv.xcframework
+          name: Libmpv-and-FFmpeg-GPL-XCFrameworks
           path: |
-            dist/Libmpv.xcframework.zip
-            dist/Libmpv.xcframework.checksum.txt
+            dist/*.xcframework.zip
+            dist/*.txt
 
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: mpvkit-1.1.1-sub-${{ github.run_number }}
-          name: MPVKit 1.1.1 + Instant Sub Switch (run ${{ github.run_number }})
+          name: MPVKit 1.1.1 + Instant Sub + ad_orender + AVS2/AVS3 (run ${{ github.run_number }})
           body: |
-            Rebuilt `Libmpv.xcframework` from `mpv v0.42.0` with MPVKit 1.1.1 patches (including `0004-default-tls-verify-off.patch` and `moltenvk_control` drawableSize resize fix) + `mpv_instant_sub_switch.patch`.
+            Rebuilt `Libmpv.xcframework` (mpv v0.42.0 + MPVKit 1.1.1 patches + `mpv_instant_sub_switch.patch` + `mpv_ad_orender.patch`) and GPL `FFmpeg n9.1` XCFrameworks (`Libavcodec` with merged `libdavs2` AVS2 + `libuavs3d` AVS3).
           files: |
-            dist/Libmpv.xcframework.zip
-            dist/Libmpv.xcframework.checksum.txt
+            dist/*.xcframework.zip
+            dist/*.txt
           draft: false
           prerelease: false
