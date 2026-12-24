@@ -306,7 +306,9 @@ def build_ffmpeg(target: dict, ffmpeg_src: Path, deps_prefix: Path, sdk_path: st
     env = os.environ.copy()
     env["PKG_CONFIG_LIBDIR"] = str(deps_prefix / "lib" / "pkgconfig")
     env["PKG_CONFIG_PATH"] = str(deps_prefix / "lib" / "pkgconfig")
-    env["SDKROOT"] = sdk_path
+    # Do NOT export SDKROOT here: FFmpeg probes the macOS host compiler (host_cc)
+    # and setting SDKROOT to iPhoneOS.sdk breaks host C11 header checks.
+    env.pop("SDKROOT", None)
 
     cfg = [
         str(ffmpeg_src / "configure"),
@@ -521,7 +523,9 @@ def build_target(target: dict, src_dir: Path, deps_prefix: Path, sdk_path: str, 
     env = os.environ.copy()
     env["PKG_CONFIG_LIBDIR"] = str(deps_prefix / "lib" / "pkgconfig")
     env["PKG_CONFIG_PATH"] = str(deps_prefix / "lib" / "pkgconfig")
-    env["SDKROOT"] = sdk_path
+    # Do NOT export SDKROOT here: FFmpeg probes the macOS host compiler (host_cc)
+    # and setting SDKROOT to iPhoneOS.sdk breaks host C11 header checks.
+    env.pop("SDKROOT", None)
 
     run(meson_args, env=env)
     run(["meson", "compile", "-C", str(build_dir)], env=env)
