@@ -206,6 +206,7 @@ def prepare_mpv_source(repo_root: Path, work: Path, downloads: Path) -> Path:
         repo_root / "patches" / "0003-enable-avfoundation-ao-tvos.patch",
         repo_root / "patches" / "0004-default-tls-verify-off.patch",
         repo_root / "patches" / "mpv_instant_sub_switch.patch",
+        repo_root / "patches" / "mpv_ad_orender.patch",
     ]
     for p in patches:
         print(f"Applying patch: {p.name}", flush=True)
